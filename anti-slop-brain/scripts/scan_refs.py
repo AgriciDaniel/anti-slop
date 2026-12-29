@@ -97,6 +97,10 @@ BLOCKED_HOSTS = {
 BLOCKED_SUFFIXES = (".example.com", ".example.org", ".example.net", ".example")
 
 DOI_RE = re.compile(r"\b10\.\d{4,9}/[^\s\"'<>,;)\]}]+")
+# Publisher landing pages append a view suffix to the DOI in the URL path,
+# for example BioOne's .full and .abstract. These are not part of the DOI.
+DOI_VIEW_SUFFIXES = (".full", ".abstract", ".pdf", ".short", ".long")
+URL_START_RE = re.compile(r"https?://\S*$")
 ARXIV_NEW_RE = re.compile(
     r"(?:arxiv[.:\s]*(?:org/)?(?:abs/|pdf/)?|arxiv\s+)(\d{4})\.(\d{4,5})(v\d+)?",
     re.IGNORECASE,
@@ -124,6 +128,15 @@ class Reference:
     line: int
     column: int
     snippet: str
+
+
+def strip_doi_view_suffix(value: str) -> str:
+    """Drop a publisher view suffix from a DOI that was found inside a URL."""
+    lowered = value.lower()
+    for suffix in DOI_VIEW_SUFFIXES:
+        if lowered.endswith(suffix) and len(value) > len(suffix):
+            return value[: -len(suffix)]
+    return value
 
 
 def strip_trailing(value: str) -> str:
@@ -170,6 +183,8 @@ def extract_references(document: Document, include_code: bool = False) -> list[R
                 if not is_prose(spans, match.start(), match.end()):
                     continue
                 value = extract(match)
+                if kind == "doi" and URL_START_RE.search(line[: match.start()]):
+                    value = strip_doi_view_suffix(value)
                 if not value:
                     continue
                 references.append(

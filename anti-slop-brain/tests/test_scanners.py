@@ -847,6 +847,32 @@ def test_never_emits_authorship_verdict(tmp: Path) -> None:
         )
 
 
+def test_scan_refs_strips_publisher_view_suffix_from_doi_in_url(tmp: Path) -> None:
+    # Regression for issue #4: BioOne URLs append a view suffix such as
+    # .full or .abstract after the DOI, and that suffix was absorbed into
+    # the extracted DOI, which then failed to resolve.
+    print("scan_refs publisher view suffix")
+    doc = write(
+        tmp,
+        "refs-doi-view-suffix.md",
+        "- [WWF 2007 paper](https://bioone.org/journals/x/10.1659/mrd.mp005.full)\n"
+        "- [same paper, abstract view](https://bioone.org/journals/x/10.1659/mrd.mp005.abstract)\n"
+        "- [a plain DOI for contrast](https://doi.org/10.1659/mrd.mp005)\n"
+        "- [PLOS](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0012345)\n",
+    )
+    listed = run("scan_refs.py", [str(doc), "--list", "--reference-date", "2026-08-13"])
+    dois = [
+        line.split("\t")[1]
+        for line in listed.stdout.splitlines()
+        if line.strip().startswith("doi\t")
+    ]
+    check(
+        "strips .full and .abstract view suffixes from DOIs inside URLs",
+        dois == ["10.1659/mrd.mp005", "10.1659/mrd.mp005", "10.1659/mrd.mp005", "10.1371/journal.pone.0012345"],
+        f"(dois {dois})",
+    )
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="anti-slop-scanners-") as raw:
         tmp = Path(raw)
@@ -855,6 +881,7 @@ def main() -> int:
         test_scan_refs_is_code_aware_and_deterministic(tmp)
         test_scan_placeholders(tmp)
         test_scan_refs(tmp)
+        test_scan_refs_strips_publisher_view_suffix_from_doi_in_url(tmp)
         test_scan_packages(tmp)
         test_lint_voice_is_self_contained(tmp)
         test_lint_voice(tmp)
